@@ -10,8 +10,8 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 HOSTS_FILE = Path("/etc/hosts")
-COMMENT_BEGIN = "# BEGIN docker-autohosts"
-COMMENT_END = "# END docker-autohosts"
+COMMENT_BEGIN = "# BEGIN DOCKER-AUTOHOSTS DON'T CHANGE"
+COMMENT_END = "# END DOCKER-AUTOHOSTS"
 
 def get_docker_map() -> list[dict[str, list[str]]]:
     client = docker.from_env()
@@ -26,7 +26,6 @@ def get_docker_map() -> list[dict[str, list[str]]]:
             })
             if len(container.attrs["NetworkSettings"]["Networks"]) == 1:
                 result[-1][net_config["IPAddress"]].append(".".join([name, "docker"]))
-    print(result)
     return result
 
 def update_hosts(hosts: list[dict[str, list[str]]]) -> None:
@@ -39,15 +38,20 @@ def update_hosts(hosts: list[dict[str, list[str]]]) -> None:
         begin_idx = content.find(COMMENT_BEGIN)
         end_idx = content.find(COMMENT_END)
         if begin_idx == -1 or end_idx == -1:
-            content += f"\n{COMMENT_BEGIN}\n{COMMENT_END}\n"
+            if content and content[-1] == "\n" or not content:
+                content += f"{COMMENT_BEGIN}{COMMENT_END}"
+            else:
+                content += f"\n{COMMENT_BEGIN}{COMMENT_END}"
             begin_idx = content.find(COMMENT_BEGIN)
             end_idx = content.find(COMMENT_END)
-        lines = ["\n"]
+
+        lines = []
         for entry in hosts:
             for ip, domains in entry.items():
-                lines.append(f"{ip}\t{' '.join(domains)}")
-        lines.append("")
-        content = content[:begin_idx + len(COMMENT_BEGIN)] + "\n".join(lines) + content[end_idx:]
+                lines.append(f"{ip}\t{'\t'.join(domains)}")
+        lines = "\n" if not lines else f"\n{'\n'.join(lines)}\n"
+        
+        content = content[:begin_idx + len(COMMENT_BEGIN)] + lines + content[end_idx:]
 
         f.seek(0)
         f.write(content)
@@ -64,6 +68,7 @@ if __name__ == "__main__":
     client = docker.from_env()
     logger.info("initial hosts sync")
     update()
+
     try:
         for event in client.events(decode=True):
             if event.get("Type") != "container":
@@ -80,9 +85,8 @@ if __name__ == "__main__":
                 continue
             logger.info("event: %s container=%s", action, container_name)
             update()
-    except KeyboardInterrupt:
-        logger.info("interrupted, exiting")
     except Exception:
         logger.exception("fatal error")
-        raise
+    finally:
+        update_hosts([])
 
