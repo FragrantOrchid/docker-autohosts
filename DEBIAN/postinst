@@ -1,0 +1,8 @@
+#!/bin/bash
+set -e
+
+systemctl daemon-reload
+systemctl enable docker-autohosts.service
+systemctl start docker-autohosts.service
+
+exit 0

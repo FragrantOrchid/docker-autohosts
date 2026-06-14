@@ -1,6 +1,9 @@
+#!/usr/bin/env python3
 import docker
 import logging
 import fcntl
+import signal
+import sys
 from pathlib import Path
 
 logging.basicConfig(
@@ -8,6 +11,16 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+_shutdown_requested = False
+
+def _handle_signal(signum, frame):
+    global _shutdown_requested
+    if not _shutdown_requested:
+        _shutdown_requested = True
+        logger.info("received signal %s, shutting down…", signum)
+        clear_hosts()
+        sys.exit(0)
 
 HOSTS_FILE = Path("/etc/hosts")
 COMMENT_BEGIN = "# BEGIN DOCKER-AUTOHOSTS DON'T CHANGE"
@@ -57,13 +70,42 @@ def update_hosts(hosts: list[dict[str, list[str]]]) -> None:
         f.write(content)
         f.truncate()
         fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+        
+def clear_hosts() -> None:
+    if not HOSTS_FILE.exists():
+        return
+    with open(HOSTS_FILE, "r+") as f:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        f.seek(0)
+        content = f.read()
+
+        begin_idx = content.find(COMMENT_BEGIN)
+        end_idx = content.find(COMMENT_END)
+        if begin_idx == -1 or end_idx == -1:
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+            return
+
+        # Remove from begin comment to end comment (inclusive), plus trailing newline
+        end_idx += len(COMMENT_END)
+        # Strip one leading newline if present to avoid blank lines
+        if begin_idx > 0 and content[begin_idx - 1] == "\n":
+            begin_idx -= 1
+        content = content[:begin_idx] + content[end_idx:]
+
+        f.seek(0)
+        f.write(content)
+        f.truncate()
+        fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+    
 
 if __name__ == "__main__":
-    
+    signal.signal(signal.SIGTERM, _handle_signal)
+    signal.signal(signal.SIGINT, _handle_signal)
+
     def update():
         hosts = get_docker_map()
         update_hosts(hosts)
-    
+
     logger.info("docker-autohosts started, watching Docker events…")
     client = docker.from_env()
     logger.info("initial hosts sync")
@@ -87,6 +129,6 @@ if __name__ == "__main__":
             update()
     except Exception:
         logger.exception("fatal error")
-    finally:
-        update_hosts([])
+        clear_hosts()
+        sys.exit(1)
 

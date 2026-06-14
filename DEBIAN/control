@@ -1,0 +1,12 @@
+Package: docker-autohosts
+Version: 1.0.0
+Section: net
+Priority: optional
+Architecture: all
+Depends: python3, python3-docker, docker.io | docker-ce
+Maintainer: FragrantOrchid <fragrant@orchid.org.cn>
+Homepage: https://github.com/FragrantOrchid/docker-autohosts
+Description: Automatically manage /etc/hosts entries for running Docker containers
+ Monitors Docker container lifecycle events and automatically
+ adds/removes hostname entries in /etc/hosts so containers
+ can be reached by name without manual DNS configuration.

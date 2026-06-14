@@ -1,0 +1,13 @@
+[Unit]
+Description=Automatically manage /etc/hosts for Docker containers
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/docker-autohosts
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

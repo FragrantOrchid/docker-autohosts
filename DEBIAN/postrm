@@ -1,0 +1,9 @@
+#!/bin/bash
+set -e
+
+# Stop and disable service
+systemctl stop docker-autohosts.service || true
+systemctl disable docker-autohosts.service || true
+systemctl daemon-reload
+
+exit 0
